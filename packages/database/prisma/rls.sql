@@ -62,3 +62,58 @@ begin
     $f$, t);
   end loop;
 end $$;
+
+-- =============================================================================
+-- Tabelas filhas (sem tenant_id próprio): isolamento via EXISTS na tabela pai.
+-- =============================================================================
+do $$
+declare
+  item record;
+begin
+  for item in
+    select * from (values
+      ('inspection_template_versions',
+        'exists (select 1 from inspection_templates p where p.id = "templateId" and p.tenant_id = public.current_tenant_id())'),
+      ('inspection_sections',
+        'exists (select 1 from inspection_template_versions v join inspection_templates p on p.id = v."templateId" where v.id = "versionId" and p.tenant_id = public.current_tenant_id())'),
+      ('inspection_questions',
+        'exists (select 1 from inspection_sections s join inspection_template_versions v on v.id = s."versionId" join inspection_templates p on p.id = v."templateId" where s.id = "sectionId" and p.tenant_id = public.current_tenant_id())'),
+      ('inspection_question_options',
+        'exists (select 1 from inspection_questions q join inspection_sections s on s.id = q."sectionId" join inspection_template_versions v on v.id = s."versionId" join inspection_templates p on p.id = v."templateId" where q.id = "questionId" and p.tenant_id = public.current_tenant_id())'),
+      ('inspection_answers',
+        'exists (select 1 from inspections p where p.id = "inspectionId" and p.tenant_id = public.current_tenant_id())'),
+      ('inspection_answer_attachments',
+        'exists (select 1 from inspection_answers a join inspections p on p.id = a."inspectionId" where a.id = "answerId" and p.tenant_id = public.current_tenant_id())'),
+      ('job_status_history',
+        'exists (select 1 from job_cards p where p.id = "jobCardId" and p.tenant_id = public.current_tenant_id())'),
+      ('job_mechanics',
+        'exists (select 1 from job_cards p where p.id = "jobCardId" and p.tenant_id = public.current_tenant_id())'),
+      ('job_checklist_items',
+        'exists (select 1 from job_cards p where p.id = "jobCardId" and p.tenant_id = public.current_tenant_id())'),
+      ('job_lines',
+        'exists (select 1 from job_cards p where p.id = "jobCardId" and p.tenant_id = public.current_tenant_id())'),
+      ('job_line_taxes',
+        'exists (select 1 from job_lines l join job_cards p on p.id = l."jobCardId" where l.id = "lineId" and p.tenant_id = public.current_tenant_id())'),
+      ('quotation_lines',
+        'exists (select 1 from quotations p where p.id = "quotationId" and p.tenant_id = public.current_tenant_id())'),
+      ('quotation_line_taxes',
+        'exists (select 1 from quotation_lines l join quotations p on p.id = l."quotationId" where l.id = "lineId" and p.tenant_id = public.current_tenant_id())'),
+      ('invoice_lines',
+        'exists (select 1 from invoices p where p.id = "invoiceId" and p.tenant_id = public.current_tenant_id())'),
+      ('invoice_line_taxes',
+        'exists (select 1 from invoice_lines l join invoices p on p.id = l."invoiceId" where l.id = "lineId" and p.tenant_id = public.current_tenant_id())'),
+      ('purchase_items',
+        'exists (select 1 from purchases p where p.id = "purchaseId" and p.tenant_id = public.current_tenant_id())')
+    ) as t(tbl, predicate)
+  loop
+    execute format('alter table %I enable row level security;', item.tbl);
+    execute format('alter table %I force row level security;', item.tbl);
+    execute format('drop policy if exists tenant_isolation on %I;', item.tbl);
+    execute format(
+      'create policy tenant_isolation on %I as permissive for all using (%s) with check (%s);',
+      item.tbl,
+      item.predicate,
+      item.predicate
+    );
+  end loop;
+end $$;
