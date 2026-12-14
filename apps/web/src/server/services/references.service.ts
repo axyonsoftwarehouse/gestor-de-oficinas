@@ -1,3 +1,4 @@
+import { requireTenantId } from '@gestor/database';
 import { getDb } from '../db/prisma';
 import { BadRequestError } from '../http/errors';
 
@@ -7,6 +8,61 @@ import { BadRequestError } from '../http/errors';
  */
 async function ensure(found: unknown, label: string): Promise<void> {
   if (!found) throw new BadRequestError(`${label} inválido`);
+}
+
+export async function assertBranchRef(id?: string): Promise<void> {
+  if (!id) return;
+  await ensure(
+    await getDb().branch.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    }),
+    'Filial',
+  );
+}
+
+export async function assertTenantUserRef(userId?: string): Promise<void> {
+  if (!userId) return;
+  await ensure(
+    await getDb().membership.findFirst({
+      where: { tenantId: requireTenantId(), userId, status: 'ACTIVE' },
+      select: { id: true },
+    }),
+    'Usuário',
+  );
+}
+
+export async function assertSupplierRef(id?: string): Promise<void> {
+  if (!id) return;
+  await ensure(
+    await getDb().supplier.findFirst({
+      where: { id },
+      select: { id: true },
+    }),
+    'Fornecedor',
+  );
+}
+
+export async function assertJobCardRef(id?: string): Promise<void> {
+  if (!id) return;
+  await ensure(
+    await getDb().jobCard.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true },
+    }),
+    'OS',
+  );
+}
+
+export async function assertStockLocationRef(id?: string): Promise<void> {
+  if (!id) return;
+  await ensure(
+    await getDb().stockLocation.findFirst({
+      where: { id },
+      select: { id: true },
+    }),
+    'Local de estoque',
+  );
 }
 
 export async function assertServiceRef(id?: string): Promise<void> {

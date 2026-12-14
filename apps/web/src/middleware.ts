@@ -30,23 +30,37 @@ function isAuthPath(pathname: string): boolean {
  * `?desktop=1` grava um cookie e devolve o site completo (back-office).
  */
 export function middleware(request: NextRequest): NextResponse {
-  // Ativa a proteção só quando o Better Auth estiver configurado.
-  if (!process.env.BETTER_AUTH_SECRET) {
-    return NextResponse.next({ request });
-  }
-
-  const sessionCookie = getSessionCookie(request);
   const { pathname, searchParams } = request.nextUrl;
   const isApi = pathname.startsWith('/api');
   const isPublic = isPublicPath(pathname);
-  const isMobile = MOBILE_UA.test(request.headers.get('user-agent') ?? '');
 
   if (PUBLIC_ASSETS.includes(pathname)) {
     return NextResponse.next({ request });
   }
 
+  // Em desenvolvimento sem Better Auth configurado, não bloqueia; em produção falha fechado.
+  if (!process.env.BETTER_AUTH_SECRET) {
+    if (process.env.NODE_ENV === 'production' && !isApi && !isPublic) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/login';
+      url.search = '';
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next({ request });
+  }
+
+  const sessionCookie = getSessionCookie(request);
+  const isMobile = MOBILE_UA.test(request.headers.get('user-agent') ?? '');
+
   if (!isApi) {
-    // Pedido explícito pelo site completo (ou volta ao app).
+    if (!sessionCookie && !isPublic) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/login';
+      url.search = '';
+      return NextResponse.redirect(url);
+    }
+
+    // Pedido explícito pelo site completo (ou volta ao app) — só após validar sessão.
     const view = searchParams.get('desktop');
     if (view === '1' || view === '0') {
       const response = NextResponse.next({ request });
@@ -54,17 +68,17 @@ export function middleware(request: NextRequest): NextResponse {
         path: '/',
         maxAge: 60 * 60 * 24 * 30,
         sameSite: 'lax',
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
       });
       return response;
     }
 
-    if (!sessionCookie && !isPublic) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/login';
-      url.search = '';
-      return NextResponse.redirect(url);
-    }
-    if (sessionCookie && isAuthPath(pathname)) {
+    if (
+      sessionCookie &&
+      isAuthPath(pathname) &&
+      searchParams.get('expired') !== '1'
+    ) {
       const url = request.nextUrl.clone();
       url.pathname = isMobile ? '/m/hoje' : '/dashboard';
       url.search = '';
@@ -77,7 +91,8 @@ export function middleware(request: NextRequest): NextResponse {
       isMobile &&
       !prefersDesktop &&
       !pathname.startsWith('/m') &&
-      !pathname.startsWith('/o')
+      !pathname.startsWith('/o') &&
+      !pathname.startsWith('/offline')
     ) {
       const url = request.nextUrl.clone();
       url.pathname = '/m/hoje';

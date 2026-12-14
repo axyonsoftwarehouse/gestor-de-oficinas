@@ -11,7 +11,13 @@ import type { UpdateJobCardDto } from '../dtos/update-job-card.dto';
 import type { UpdateJobLineDto } from '../dtos/update-job-line.dto';
 import { calculateLine } from './line-calculator.service';
 import { nextNumber } from './number-sequence.service';
-import { assertCustomerRef, assertLineRefs, assertVehicleRef } from './references.service';
+import {
+  assertBranchRef,
+  assertCustomerRef,
+  assertLineRefs,
+  assertTenantUserRef,
+  assertVehicleRef,
+} from './references.service';
 
 const ALLOWED_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
   DRAFT: ['SCHEDULED', 'CHECKED_IN', 'CANCELLED'],
@@ -59,8 +65,13 @@ const detailInclude = {
 } satisfies Prisma.JobCardInclude;
 
 export async function createJobCard(dto: CreateJobCardDto, userId: string) {
-  await assertCustomerRef(dto.customerId);
-  await assertVehicleRef(dto.vehicleId);
+  await Promise.all([
+    assertBranchRef(dto.branchId),
+    assertCustomerRef(dto.customerId),
+    assertVehicleRef(dto.vehicleId),
+    assertTenantUserRef(dto.assignedToId),
+    assertTenantUserRef(dto.advisorId),
+  ]);
 
   const number = await nextNumber('job_card', { prefix: 'JC-', padding: 6 });
 
@@ -97,7 +108,11 @@ export async function listJobCards(query: QueryJobCardDto) {
   if (query.vehicleId) where.vehicleId = query.vehicleId;
   if (query.assignedToId) where.assignedToId = query.assignedToId;
   if (query.type) where.type = query.type;
-  if (query.status) where.status = query.status;
+  if (query.status) {
+    where.status = query.status;
+  } else if (query.activeOnly) {
+    where.status = { notIn: ['DELIVERED', 'LOCKED', 'CANCELLED'] };
+  }
   if (query.search) {
     where.OR = [
       { number: { contains: query.search, mode: 'insensitive' } },
@@ -135,7 +150,14 @@ export async function findJobCard(id: string) {
 }
 
 export async function updateJobCard(id: string, dto: UpdateJobCardDto) {
-  await assertJob(id);
+  assertJobEditable(await assertJob(id));
+  await Promise.all([
+    assertBranchRef(dto.branchId),
+    assertCustomerRef(dto.customerId),
+    assertVehicleRef(dto.vehicleId),
+    assertTenantUserRef(dto.assignedToId),
+    assertTenantUserRef(dto.advisorId),
+  ]);
   await getDb().jobCard.update({
     where: { id },
     data: {
@@ -238,12 +260,12 @@ export async function updateJobLine(
   lineId: string,
   dto: UpdateJobLineDto,
 ) {
+  assertJobEditable(await assertJob(jobCardId));
   const existing = await getDb().jobLine.findFirst({
     where: { id: lineId, jobCardId },
     include: { taxes: true },
   });
   if (!existing) throw new NotFoundError('Item da OS não encontrado');
-  assertJobEditable(await assertJob(jobCardId));
   await assertLineRefs({
     serviceId: dto.serviceId,
     partId: dto.partId,
@@ -288,12 +310,12 @@ export async function removeJobLine(
   jobCardId: string,
   lineId: string,
 ): Promise<{ success: true }> {
+  assertJobEditable(await assertJob(jobCardId));
   const existing = await getDb().jobLine.findFirst({
     where: { id: lineId, jobCardId },
     select: { id: true },
   });
   if (!existing) throw new NotFoundError('Item da OS não encontrado');
-  assertJobEditable(await assertJob(jobCardId));
 
   await getDb().jobLine.delete({ where: { id: lineId } });
   await recalcTotals(jobCardId);
@@ -302,6 +324,7 @@ export async function removeJobLine(
 
 export async function assignMechanic(jobCardId: string, dto: AssignMechanicDto) {
   assertJobEditable(await assertJob(jobCardId));
+  await assertTenantUserRef(dto.userId);
   return getDb().jobMechanic.upsert({
     where: { jobCardId_userId: { jobCardId, userId: dto.userId } },
     create: { jobCardId, userId: dto.userId, role: dto.role, hours: dto.hours },
@@ -357,19 +380,27 @@ async function recalcTotals(jobCardId: string): Promise<void> {
   );
 
   const discountValue = new Prisma.Decimal(job?.discountValue ?? 0);
+  if (job?.discountType === 'PERCENT' && discountValue.gt(100)) {
+    throw new BadRequestError('Desconto percentual não pode exceder 100%');
+  }
   const discount =
     job?.discountType === 'PERCENT'
-      ? subtotal.mul(discountValue).div(100)
+      ? subtotal.mul(discountValue).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
       : job?.discountType === 'AMOUNT'
-        ? discountValue
+        ? discountValue.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
         : new Prisma.Decimal(0);
+
+  const total = subtotal.plus(taxTotal).minus(discount);
+  if (total.lt(0)) {
+    throw new BadRequestError('Desconto não pode tornar o total da OS negativo');
+  }
 
   await getDb().jobCard.update({
     where: { id: jobCardId },
     data: {
       subtotal,
       taxTotal,
-      total: subtotal.plus(taxTotal).minus(discount),
+      total,
     },
   });
 }

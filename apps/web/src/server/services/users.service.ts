@@ -11,6 +11,7 @@ import {
 import type { CreateUserDto } from '../dtos/create-user.dto';
 import type { QueryUserDto } from '../dtos/query-user.dto';
 import type { UpdateUserDto } from '../dtos/update-user.dto';
+import { assertBranchRef } from './references.service';
 
 const detailInclude = {
   user: { select: { id: true, name: true, email: true, isActive: true } },
@@ -60,6 +61,7 @@ export async function createUser(dto: CreateUserDto, actorPermissions: string[])
   const existing = await system.user.findUnique({ where: { email: dto.email } });
   if (existing) throw new ConflictError('E-mail já cadastrado');
 
+  await assertBranchRef(dto.branchId);
   await validateRoles(dto.roleIds ?? [], actorPermissions);
 
   const signUp = await auth.api.signUpEmail({
@@ -93,14 +95,37 @@ export async function updateUser(
   id: string,
   dto: UpdateUserDto,
   actorPermissions: string[],
+  actor?: { userId: string; isPlatformAdmin?: boolean },
 ) {
   const membership = await findUser(id);
-  if (dto.roleIds) await validateRoles(dto.roleIds, actorPermissions);
+  const isSelf = actor?.userId === membership.user.id;
+  const canEditOwner = Boolean(isSelf || actor?.isPlatformAdmin);
+
   if (membership.isOwner && dto.status === 'DISABLED') {
     throw new BadRequestError('O proprietário não pode ser desativado');
   }
+  if (membership.isOwner && dto.roleIds !== undefined && !canEditOwner) {
+    throw new ForbiddenError(
+      'Os papéis do proprietário não podem ser alterados por outro usuário',
+    );
+  }
+  if (dto.branchId) await assertBranchRef(dto.branchId);
+  if (dto.roleIds) await validateRoles(dto.roleIds, actorPermissions);
 
   if (dto.name !== undefined) {
+    if (!isSelf && !actor?.isPlatformAdmin) {
+      const otherMemberships = await system.membership.count({
+        where: {
+          userId: membership.user.id,
+          tenantId: { not: requireTenantId() },
+        },
+      });
+      if (otherMemberships > 0) {
+        throw new ForbiddenError(
+          'O nome de um usuário compartilhado entre oficinas só pode ser alterado pelo próprio usuário',
+        );
+      }
+    }
     await getDb().user.update({
       where: { id: membership.user.id },
       data: { name: dto.name },

@@ -5,6 +5,11 @@ import { BadRequestError, NotFoundError } from '../http/errors';
 import type { CreatePurchaseDto } from '../dtos/create-purchase.dto';
 import type { QueryPurchaseDto } from '../dtos/query-purchase.dto';
 import { nextNumber } from './number-sequence.service';
+import {
+  assertBranchRef,
+  assertStockLocationRef,
+  assertSupplierRef,
+} from './references.service';
 import { recordMovement } from './stock.service';
 
 const detailInclude = {
@@ -18,6 +23,11 @@ const detailInclude = {
 
 export async function createPurchase(dto: CreatePurchaseDto, userId: string) {
   const tenantId = requireTenantId();
+  await Promise.all([
+    assertBranchRef(dto.branchId),
+    assertStockLocationRef(dto.locationId),
+    assertSupplierRef(dto.supplierId),
+  ]);
   const number = await nextNumber('purchase', { prefix: 'CP-', padding: 6 });
 
   let subtotal = new Prisma.Decimal(0);
@@ -44,7 +54,7 @@ export async function createPurchase(dto: CreatePurchaseDto, userId: string) {
 
   for (const item of itemRows) {
     const part = await getDb().partCatalog.findFirst({
-      where: { id: item.partId },
+      where: { id: item.partId, deletedAt: null },
       select: { costPrice: true },
     });
     if (!part) throw new BadRequestError('Peça inválida');
@@ -138,6 +148,12 @@ export async function findPurchase(id: string) {
 
 /** Cancela a compra, revertendo as entradas de estoque. */
 export async function cancelPurchase(id: string) {
+  await getDb().$queryRaw`
+    SELECT id FROM purchases
+    WHERE id = ${id}::uuid
+    FOR UPDATE
+  `;
+
   const purchase = await findPurchase(id);
   if (purchase.status === 'CANCELLED') {
     throw new BadRequestError('Compra já cancelada');

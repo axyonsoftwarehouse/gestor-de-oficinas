@@ -146,15 +146,20 @@ export async function recordMovement(input: MovementInput) {
 
   const tenantId = requireTenantId();
 
-  const currentBalance = await getDb().stockBalance.findUnique({
-    where: {
-      locationId_partId: { locationId: input.locationId, partId: input.partId },
-    },
-    select: { quantity: true },
-  });
-  const resulting = (currentBalance?.quantity ?? new Prisma.Decimal(0)).plus(
-    input.quantity,
-  );
+  // Garante a linha de saldo e adquire lock FOR UPDATE para evitar estoque negativo concorrente.
+  await getDb().$executeRaw`
+    INSERT INTO stock_balances (id, tenant_id, "locationId", "partId", quantity, "updatedAt")
+    VALUES (gen_random_uuid(), ${tenantId}::uuid, ${input.locationId}::uuid, ${input.partId}::uuid, 0, now())
+    ON CONFLICT ("locationId", "partId") DO NOTHING
+  `;
+  const [lockedBalance] = await getDb().$queryRaw<Array<{ quantity: Prisma.Decimal }>>`
+    SELECT quantity FROM stock_balances
+    WHERE "locationId" = ${input.locationId}::uuid
+      AND "partId" = ${input.partId}::uuid
+    FOR UPDATE
+  `;
+  const currentQty = new Prisma.Decimal(lockedBalance?.quantity ?? 0);
+  const resulting = currentQty.plus(input.quantity);
   if (resulting.lt(0)) {
     throw new BadRequestError('Saldo de estoque insuficiente para esta operação');
   }
@@ -175,17 +180,11 @@ export async function recordMovement(input: MovementInput) {
     },
   });
 
-  const balance = await getDb().stockBalance.upsert({
+  const balance = await getDb().stockBalance.update({
     where: {
       locationId_partId: { locationId: input.locationId, partId: input.partId },
     },
-    create: {
-      tenantId,
-      locationId: input.locationId,
-      partId: input.partId,
-      quantity: input.quantity,
-    },
-    update: { quantity: { increment: input.quantity } },
+    data: { quantity: { increment: input.quantity } },
   });
 
   return { movement, balance };

@@ -17,7 +17,7 @@ function redirectToLogin(): void {
     typeof window !== 'undefined' &&
     !window.location.pathname.startsWith('/login')
   ) {
-    window.location.href = '/login';
+    window.location.href = '/login?expired=1';
   }
 }
 

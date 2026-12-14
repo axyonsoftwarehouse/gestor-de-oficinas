@@ -1,5 +1,5 @@
 import { AppointmentStatus } from '@prisma/client';
-import { IsDateString, IsEnum, IsOptional, IsUUID } from 'class-validator';
+import { IsDateString, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 import { PaginationDto } from './pagination.dto';
 
 export class QueryAppointmentDto extends PaginationDto {
@@ -26,4 +26,8 @@ export class QueryAppointmentDto extends PaginationDto {
   @IsOptional()
   @IsDateString()
   to?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
 }

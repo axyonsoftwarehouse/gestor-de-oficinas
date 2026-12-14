@@ -10,11 +10,15 @@ export interface LineAmountInput {
   taxIds?: string[];
 }
 
+function round2(value: Prisma.Decimal): Prisma.Decimal {
+  return value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+}
+
 /** Cálculo central de valores de linha (base, desconto, impostos e total). */
 export async function calculateLine(input: LineAmountInput) {
   const quantity = new Prisma.Decimal(input.quantity);
   const unitPrice = new Prisma.Decimal(input.unitPrice);
-  const gross = quantity.mul(unitPrice);
+  const gross = round2(quantity.mul(unitPrice));
 
   const discountValue = new Prisma.Decimal(input.discountValue);
   if (input.discountType === 'PERCENT' && discountValue.gt(100)) {
@@ -22,12 +26,12 @@ export async function calculateLine(input: LineAmountInput) {
   }
   const discount =
     input.discountType === 'PERCENT'
-      ? gross.mul(discountValue).div(100)
+      ? round2(gross.mul(discountValue).div(100))
       : input.discountType === 'AMOUNT'
-        ? discountValue
+        ? round2(discountValue)
         : new Prisma.Decimal(0);
 
-  const base = gross.minus(discount);
+  const base = round2(gross.minus(discount));
   if (base.lt(0)) {
     throw new BadRequestError('Desconto não pode ser maior que o valor da linha');
   }
@@ -41,10 +45,12 @@ export async function calculateLine(input: LineAmountInput) {
   let taxAmount = new Prisma.Decimal(0);
   const taxRows = taxes.map((tax) => {
     const rate = new Prisma.Decimal(tax.rate);
-    const amount = tax.type === 'PERCENT' ? base.mul(rate).div(100) : rate;
+    const amount = round2(tax.type === 'PERCENT' ? base.mul(rate).div(100) : rate);
     taxAmount = taxAmount.plus(amount);
     return { taxId: tax.id, rate, base, amount };
   });
+
+  taxAmount = round2(taxAmount);
 
   return {
     quantity,
@@ -52,7 +58,7 @@ export async function calculateLine(input: LineAmountInput) {
     discountValue,
     base,
     taxAmount,
-    total: base.plus(taxAmount),
+    total: round2(base.plus(taxAmount)),
     taxRows,
   };
 }

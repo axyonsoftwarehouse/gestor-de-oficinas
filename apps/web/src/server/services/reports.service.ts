@@ -4,21 +4,27 @@ import type { QueryReportDto } from '../dtos/query-report.dto';
 
 export async function financialReport(query: QueryReportDto) {
   const range = dateRange(query.from, query.to);
+  const expenseRange = dateOnlyRange(query.from, query.to);
 
   const invoiceWhere: Prisma.InvoiceWhereInput = {
     deletedAt: null,
-    status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID'] },
+    status: { in: ['ISSUED', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'] },
   };
   if (query.branchId) invoiceWhere.branchId = query.branchId;
   if (range) invoiceWhere.issueDate = range;
 
-  const paymentWhere: Prisma.PaymentWhereInput = {};
-  if (query.branchId) paymentWhere.invoice = { branchId: query.branchId };
+  const paymentWhere: Prisma.PaymentWhereInput = {
+    invoice: {
+      deletedAt: null,
+      status: { not: 'CANCELLED' },
+      ...(query.branchId ? { branchId: query.branchId } : {}),
+    },
+  };
   if (range) paymentWhere.paidAt = range;
 
   const expenseWhere: Prisma.ExpenseWhereInput = {};
   if (query.branchId) expenseWhere.branchId = query.branchId;
-  if (range) expenseWhere.expenseDate = range;
+  if (expenseRange) expenseWhere.expenseDate = expenseRange;
 
   // Saldo em aberto é uma foto do momento: não depende do período.
   const openWhere: Prisma.InvoiceWhereInput = {
@@ -73,6 +79,7 @@ export async function financialReport(query: QueryReportDto) {
 
 export async function stockReport() {
   const balances = await getDb().stockBalance.findMany({
+    where: { part: { deletedAt: null } },
     include: {
       part: {
         select: {
@@ -126,6 +133,41 @@ function dateRange(
   if (!from && !to) return undefined;
   return {
     ...(from ? { gte: new Date(from) } : {}),
-    ...(to ? { lte: new Date(to) } : {}),
+    ...(to
+      ? {
+          lte: /^\d{4}-\d{2}-\d{2}$/.test(to)
+            ? new Date(`${to}T23:59:59.999Z`)
+            : new Date(to),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Converte timestamps (ex.: meia-noite local BRT -> `T03:00:00.000Z`) ou datas
+ * `YYYY-MM-DD` para datas de calendário UTC (`T00:00:00.000Z`), compatíveis
+ * com colunas `@db.Date` do PostgreSQL.
+ */
+function toCalendarDate(value: string, timeZone = 'America/Sao_Paulo'): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T00:00:00.000Z`);
+  }
+  const ymd = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(value));
+  return new Date(`${ymd}T00:00:00.000Z`);
+}
+
+function dateOnlyRange(
+  from?: string,
+  to?: string,
+): { gte?: Date; lte?: Date } | undefined {
+  if (!from && !to) return undefined;
+  return {
+    ...(from ? { gte: toCalendarDate(from) } : {}),
+    ...(to ? { lte: toCalendarDate(to) } : {}),
   };
 }

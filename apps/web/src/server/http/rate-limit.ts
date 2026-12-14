@@ -35,8 +35,10 @@ export function sweepRateLimitBuckets(): void {
   }
 }
 
-/** Extrai o IP do cliente a partir dos cabeçalhos de proxy. */
+/** Extrai o IP do cliente a partir dos cabeçalhos de proxy (prioriza Vercel). */
 export function clientIp(req: Request): string {
+  const vercel = req.headers.get('x-vercel-forwarded-for');
+  if (vercel) return vercel.split(',')[0]!.trim();
   const forwarded = req.headers.get('x-forwarded-for');
   if (forwarded) return forwarded.split(',')[0]!.trim();
   return req.headers.get('x-real-ip') ?? 'unknown';

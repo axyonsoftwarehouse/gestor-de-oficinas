@@ -39,7 +39,9 @@ function getSecret(): string {
 }
 
 function sign(payload: string): string {
-  return createHmac('sha256', getSecret()).update(payload).digest('base64url');
+  return createHmac('sha256', `public-quotation-v1:${getSecret()}`)
+    .update(payload)
+    .digest('base64url');
 }
 
 export function createQuotationLink(
@@ -54,7 +56,9 @@ export function createQuotationLink(
 }
 
 export function parseQuotationLink(token: string): QuotationLinkPayload {
-  const [encoded, signature] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) throw new InvalidPublicLinkError();
+  const [encoded, signature] = parts;
   if (!encoded || !signature) throw new InvalidPublicLinkError();
 
   const expected = Buffer.from(sign(encoded));

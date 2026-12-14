@@ -12,7 +12,12 @@ import type { QueryQuotationDto } from '../dtos/query-quotation.dto';
 import type { UpdateQuotationDto } from '../dtos/update-quotation.dto';
 import { calculateLine } from './line-calculator.service';
 import { nextNumber } from './number-sequence.service';
-import { assertLineRefs } from './references.service';
+import {
+  assertBranchRef,
+  assertCustomerRef,
+  assertJobCardRef,
+  assertLineRefs,
+} from './references.service';
 
 const detailInclude = {
   customer: { select: { id: true, name: true } },
@@ -36,6 +41,11 @@ const invoiceDetailInclude = {
 } satisfies Prisma.InvoiceInclude;
 
 export async function createQuotation(dto: CreateQuotationDto, userId: string) {
+  await Promise.all([
+    assertBranchRef(dto.branchId),
+    assertCustomerRef(dto.customerId),
+    assertJobCardRef(dto.jobCardId),
+  ]);
   const number = await nextNumber('quotation', { prefix: 'OR-', padding: 6 });
 
   const quotation = await getDb().quotation.create({
@@ -85,6 +95,13 @@ export async function listQuotations(query: QueryQuotationDto) {
   if (query.customerId) where.customerId = query.customerId;
   if (query.jobCardId) where.jobCardId = query.jobCardId;
   if (query.status) where.status = query.status;
+  if (query.search) {
+    where.OR = [
+      { number: { contains: query.search, mode: 'insensitive' } },
+      { customer: { name: { contains: query.search, mode: 'insensitive' } } },
+      { jobCard: { number: { contains: query.search, mode: 'insensitive' } } },
+    ];
+  }
 
   const [items, total] = await Promise.all([
     getDb().quotation.findMany({

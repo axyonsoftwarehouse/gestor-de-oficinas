@@ -136,7 +136,7 @@ export async function decidePublicQuotation(
   return withTenant(payload.t, undefined, async () => {
     const quotation = await getDb().quotation.findFirst({
       where: { id: payload.q },
-      select: { id: true, number: true, status: true },
+      select: { id: true, number: true, status: true, validUntil: true },
     });
     if (!quotation) throw new InvalidPublicLinkError();
 
@@ -147,6 +147,15 @@ export async function decidePublicQuotation(
     if (!DECIDABLE.includes(quotation.status)) {
       throw new BadRequestError(
         `Este orçamento não aceita mais decisão (${STATUS_LABEL[quotation.status] ?? quotation.status}).`,
+      );
+    }
+    if (
+      target === 'APPROVED' &&
+      quotation.validUntil &&
+      quotation.validUntil.getTime() < Date.now()
+    ) {
+      throw new BadRequestError(
+        'Este orçamento expirou. Fale com a oficina para solicitar um novo orçamento.',
       );
     }
 

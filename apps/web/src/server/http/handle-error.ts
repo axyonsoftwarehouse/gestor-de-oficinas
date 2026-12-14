@@ -18,6 +18,12 @@ export function handleError(error: unknown): NextResponse {
         { status: 404 },
       );
     }
+    if (error.code === 'P2003' || error.code === 'P2023') {
+      return NextResponse.json(
+        { message: 'Referência ou identificador inválido' },
+        { status: 400 },
+      );
+    }
   }
 
   console.error('[api]', error);
