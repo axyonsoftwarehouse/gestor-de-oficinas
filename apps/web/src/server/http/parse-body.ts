@@ -42,8 +42,20 @@ export async function parseBody<T extends object>(
   req: Request,
   dto: Class<T>,
 ): Promise<T> {
-  const raw = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  return validateDto(raw, dto);
+  const text = await req.text();
+  if (!text.trim()) {
+    return validateDto({}, dto);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new BadRequestError('Corpo JSON inválido');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new BadRequestError('Corpo JSON inválido');
+  }
+  return validateDto(parsed as Record<string, unknown>, dto);
 }
 
 /** Valida a query string contra um DTO. */

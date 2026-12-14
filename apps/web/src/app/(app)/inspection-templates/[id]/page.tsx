@@ -1,6 +1,8 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch } from '@/lib/api';
@@ -14,6 +16,7 @@ import {
   EmptyState,
   ErrorText,
   PageHeader,
+  QueryError,
   Spinner,
 } from '@/components/ui';
 
@@ -36,6 +39,9 @@ export default function InspectionTemplateDetailPage(): JSX.Element {
   });
 
   if (template.isLoading) return <Spinner />;
+  if (template.isError && !template.data) {
+    return <QueryError error={template.error} onRetry={() => void template.refetch()} />;
+  }
   if (!template.data) return <EmptyState message="Checklist não encontrado." />;
 
   const versions = [...(template.data.versions ?? [])].sort((a, b) => b.version - a.version);
@@ -43,6 +49,12 @@ export default function InspectionTemplateDetailPage(): JSX.Element {
 
   return (
     <div>
+      <Link
+        href="/inspection-templates"
+        className="mb-3 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink"
+      >
+        <ArrowLeft size={15} /> Checklists
+      </Link>
       <PageHeader
         title={template.data.name}
         subtitle={template.data.description ?? 'Checklist de inspeção'}

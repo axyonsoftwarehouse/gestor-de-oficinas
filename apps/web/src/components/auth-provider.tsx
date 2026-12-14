@@ -1,6 +1,7 @@
 'use client';
 
 import type { PlanId } from '@gestor/shared';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -36,13 +37,25 @@ const QUERY_CACHE_KEY = 'gestor.query-cache';
 /** Se o Better Auth não responder sem rede, cai no cache depois disso. */
 const OFFLINE_FALLBACK_MS = 4000;
 
-function clearQueryCache(): void {
-  if (typeof window === 'undefined') return;
+function clearServiceWorkerCache(): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   try {
-    window.localStorage.removeItem(QUERY_CACHE_KEY);
+    navigator.serviceWorker.controller?.postMessage({ type: 'CLEAR_CACHES' });
   } catch {
-    // storage bloqueado: nada a limpar
+    // SW indisponível
   }
+}
+
+function clearAllClientCaches(queryClient: QueryClient): void {
+  queryClient.clear();
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(QUERY_CACHE_KEY);
+    } catch {
+      // storage bloqueado: nada a limpar
+    }
+  }
+  clearServiceWorkerCache();
 }
 
 function readCachedSession(): Session | null {
@@ -75,6 +88,7 @@ async function fetchSession(): Promise<Session | null> {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }): JSX.Element {
+  const queryClient = useQueryClient();
   const { data: authSession, isPending } = authClient.useSession();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,6 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
         setSession(readCachedSession());
       } else {
         writeCachedSession(null);
+        clearAllClientCaches(queryClient);
         setSession(null);
       }
       setLoading(false);
@@ -115,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
         if (!active) return;
         setSession(data);
         writeCachedSession(data);
+        if (!data) clearAllClientCaches(queryClient);
       })
       .catch(() => {
         if (!active) return;
@@ -128,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     return () => {
       active = false;
     };
-  }, [authSession, isPending]);
+  }, [authSession, isPending, queryClient]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -141,20 +157,23 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     }
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    // Um novo login nunca deve herdar dados do usuário anterior no aparelho.
-    clearQueryCache();
-    const { error } = await authClient.signIn.email({ email, password });
-    if (error) throw new Error(error.message ?? 'Falha no login');
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      // Um novo login nunca deve herdar dados do usuário anterior no aparelho.
+      clearAllClientCaches(queryClient);
+      const { error } = await authClient.signIn.email({ email, password });
+      if (error) throw new Error(error.message ?? 'Falha no login');
+    },
+    [queryClient],
+  );
 
   const logout = useCallback(async () => {
     await authClient.signOut();
     writeCachedSession(null);
-    clearQueryCache();
+    clearAllClientCaches(queryClient);
     setSession(null);
     if (typeof window !== 'undefined') window.location.href = '/login';
-  }, []);
+  }, [queryClient]);
 
   return (
     <AuthContext.Provider value={{ session, loading, login, logout, refresh }}>

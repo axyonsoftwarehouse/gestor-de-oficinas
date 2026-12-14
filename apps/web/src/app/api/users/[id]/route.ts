@@ -25,7 +25,10 @@ export function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     const { id } = await ctx.params;
     const dto = await parseBody(request, UpdateUserDto);
     return NextResponse.json(
-      await updateUser(assertUuid(id), dto, session.permissions),
+      await updateUser(assertUuid(id), dto, session.permissions, {
+        userId: session.authUserId,
+        isPlatformAdmin: session.isPlatformAdmin,
+      }),
     );
   });
 }

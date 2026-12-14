@@ -239,6 +239,19 @@ export function AppShell({ children }: { children: ReactNode }): JSX.Element {
               </Dialog.Close>
             </div>
             <NavList groups={groups} pathname={pathname} />
+            <div className="border-t border-surface-line p-3">
+              <Link
+                href="/m/hoje?desktop=0"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted transition hover:bg-surface-page hover:text-ink"
+              >
+                <Smartphone size={16} />
+                Abrir no celular
+              </Link>
+              <div className="px-3 pt-1.5 text-[11px] uppercase tracking-wider text-ink-soft">
+                Modo {plan}
+              </div>
+            </div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

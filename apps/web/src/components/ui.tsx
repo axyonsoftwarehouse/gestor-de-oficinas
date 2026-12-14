@@ -74,7 +74,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>): JSX.Elem
     <select
       {...props}
       className={cn(
-        'w-full rounded-lg border border-surface-line bg-surface px-3 py-2 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20',
+        'w-full rounded-lg border border-surface-line bg-surface px-3 py-2 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:bg-surface-page disabled:text-ink-muted',
         props.className,
       )}
     />
@@ -86,7 +86,7 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>): JS
     <textarea
       {...props}
       className={cn(
-        'w-full rounded-lg border border-surface-line bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-soft focus:border-brand focus:ring-2 focus:ring-brand/20',
+        'w-full rounded-lg border border-surface-line bg-surface px-3 py-2 text-sm text-ink outline-none transition placeholder:text-ink-soft focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:bg-surface-page disabled:text-ink-muted',
         props.className,
       )}
     />
@@ -109,7 +109,8 @@ export function Field({
     <label
       className={cn(
         'block space-y-1.5',
-        error && '[&_input]:border-state-danger [&_input]:focus:ring-state-danger/20',
+        error &&
+          '[&_input]:border-state-danger [&_input]:focus:ring-state-danger/20 [&_select]:border-state-danger [&_select]:focus:ring-state-danger/20 [&_textarea]:border-state-danger [&_textarea]:focus:ring-state-danger/20',
       )}
     >
       <span className="text-xs font-medium text-ink-muted">{label}</span>
@@ -154,7 +155,7 @@ export function Badge({
   const tones = {
     slate: 'bg-surface-page text-ink-muted',
     green: 'bg-state-success/15 text-state-success',
-    amber: 'bg-state-warning/20 text-state-warning',
+    amber: 'bg-state-warning/20 text-state-warning-ink',
     red: 'bg-state-danger/15 text-state-danger',
     blue: 'bg-brand/15 text-brand-dark',
   } as const;

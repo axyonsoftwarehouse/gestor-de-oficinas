@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/components/auth-provider';
+import { useConfirm } from '@/components/confirm';
 import { OfflineIndicator } from '@/components/offline/offline-indicator';
 import { cn } from '@/components/ui';
 
@@ -50,6 +51,20 @@ function TabLink({
 export function MobileShell({ children }: { children: ReactNode }): JSX.Element {
   const pathname = usePathname();
   const { session, logout } = useAuth();
+  const confirm = useConfirm();
+
+  async function handleLogout(): Promise<void> {
+    if (
+      await confirm({
+        title: 'Sair da conta?',
+        description: 'Você precisará entrar novamente para acessar a oficina.',
+        confirmLabel: 'Sair',
+        tone: 'danger',
+      })
+    ) {
+      await logout();
+    }
+  }
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-surface-page">
@@ -66,15 +81,15 @@ export function MobileShell({ children }: { children: ReactNode }): JSX.Element 
           <Link
             href="/dashboard?desktop=1"
             aria-label="Abrir versão completa"
-            className="rounded-lg p-2 text-ink-muted transition hover:bg-surface-page hover:text-ink"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-page hover:text-ink"
           >
             <Monitor size={18} />
           </Link>
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => void handleLogout()}
             aria-label="Sair"
-            className="rounded-lg p-2 text-ink-muted transition hover:bg-surface-page hover:text-ink"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface-page hover:text-ink"
           >
             <LogOut size={18} />
           </button>
@@ -88,7 +103,11 @@ export function MobileShell({ children }: { children: ReactNode }): JSX.Element 
       <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-md border-t border-surface-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="grid grid-cols-3 items-end px-2">
           <TabLink {...TABS[0]} active={isActive(pathname, TABS[0].href)} />
-          <Link href="/m/os/nova" className="flex flex-col items-center gap-1 py-2">
+          <Link
+            href="/m/os/nova"
+            aria-current={isActive(pathname, '/m/os/nova') ? 'page' : undefined}
+            className="flex flex-col items-center gap-1 py-2"
+          >
             <span className="-mt-7 flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-pop transition active:scale-95">
               <Plus size={26} />
             </span>

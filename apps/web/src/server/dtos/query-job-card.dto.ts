@@ -1,5 +1,6 @@
 import { JobStatus, JobType } from '@prisma/client';
-import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 import { PaginationDto } from './pagination.dto';
 
 export class QueryJobCardDto extends PaginationDto {
@@ -26,6 +27,11 @@ export class QueryJobCardDto extends PaginationDto {
   @IsOptional()
   @IsEnum(JobStatus)
   status?: JobStatus;
+
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  activeOnly?: boolean;
 
   @IsOptional()
   @IsString()

@@ -5,6 +5,11 @@ import type { QueryInspectionDto } from '../dtos/query-inspection.dto';
 import type { StartInspectionDto } from '../dtos/start-inspection.dto';
 import type { UpdateInspectionDto } from '../dtos/update-inspection.dto';
 import type { UpsertAnswerDto } from '../dtos/upsert-answer.dto';
+import {
+  assertBranchRef,
+  assertJobCardRef,
+  assertVehicleRef,
+} from './references.service';
 
 const detailInclude = {
   vehicle: {
@@ -30,8 +35,20 @@ const detailInclude = {
 } satisfies Prisma.InspectionInclude;
 
 export async function startInspection(dto: StartInspectionDto, inspectorId: string) {
+  await Promise.all([
+    assertBranchRef(dto.branchId),
+    assertVehicleRef(dto.vehicleId),
+    assertJobCardRef(dto.jobCardId),
+  ]);
+
+  const template = await getDb().inspectionTemplate.findFirst({
+    where: { id: dto.templateId },
+    select: { id: true },
+  });
+  if (!template) throw new NotFoundError('Template de inspeção não encontrado');
+
   const version = await getDb().inspectionTemplateVersion.findFirst({
-    where: { templateId: dto.templateId },
+    where: { templateId: template.id },
     orderBy: { version: 'desc' },
     include: { sections: { include: { questions: true } } },
   });

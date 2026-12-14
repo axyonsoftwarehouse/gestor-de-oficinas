@@ -62,8 +62,12 @@ export default function ReceberPage(): JSX.Element {
   }
 
   const invoice = invoiceQuery.data;
-  const balance = Number(invoice.total) - Number(invoice.amountPaid);
-  const paid = balance <= 0.009;
+  const balance = Math.max(
+    0,
+    Math.round((Number(invoice.total) - Number(invoice.amountPaid)) * 100) / 100,
+  );
+  const cancelled = invoice.status === 'CANCELLED';
+  const paid = !cancelled && balance <= 0.009;
 
   return (
     <div className="space-y-5">
@@ -94,7 +98,11 @@ export default function ReceberPage(): JSX.Element {
         </div>
       </div>
 
-      {paid ? (
+      {cancelled ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl bg-state-danger/10 p-6 text-center">
+          <p className="text-sm font-medium text-ink">Fatura cancelada</p>
+        </div>
+      ) : paid ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl bg-state-success/10 p-6 text-center">
           <CheckCircle2 size={28} className="text-state-success" />
           <p className="text-sm font-medium text-ink">Fatura quitada</p>

@@ -99,12 +99,21 @@ export const tenantExtension = Prisma.defineExtension({
   },
 });
 
-/** Usa APP_DATABASE_URL (papel de aplicação) quando definido. */
+/** Usa APP_DATABASE_URL (papel de aplicação) quando definido; falha fechado em produção. */
 function resolveOptions(
   options?: Prisma.PrismaClientOptions,
 ): Prisma.PrismaClientOptions {
+  if (options?.datasourceUrl) return options;
   const appUrl = process.env.APP_DATABASE_URL;
   if (appUrl) return { ...(options ?? {}), datasourceUrl: appUrl };
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.NEXT_PHASE !== 'phase-production-build'
+  ) {
+    throw new Error(
+      'APP_DATABASE_URL é obrigatória em produção para garantir o isolamento por RLS',
+    );
+  }
   return options ?? {};
 }
 

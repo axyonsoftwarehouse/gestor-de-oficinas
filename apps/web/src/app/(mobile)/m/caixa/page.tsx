@@ -14,7 +14,7 @@ const OPEN = ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'];
 export default function CaixaPage(): JSX.Element {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['m', 'invoices'],
-    queryFn: () => apiFetch<Paginated<Invoice>>('/invoices?pageSize=50'),
+    queryFn: () => apiFetch<Paginated<Invoice>>('/invoices?openOnly=true&pageSize=100'),
   });
 
   const open = (data?.items ?? []).filter((invoice) => OPEN.includes(invoice.status));

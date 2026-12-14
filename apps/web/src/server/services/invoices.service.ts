@@ -40,7 +40,18 @@ export async function listInvoices(query: QueryInvoiceDto) {
   const where: Prisma.InvoiceWhereInput = { deletedAt: null };
   if (query.customerId) where.customerId = query.customerId;
   if (query.jobCardId) where.jobCardId = query.jobCardId;
-  if (query.status) where.status = query.status;
+  if (query.status) {
+    where.status = query.status;
+  } else if (query.openOnly) {
+    where.status = { in: ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'] };
+  }
+  if (query.search) {
+    where.OR = [
+      { number: { contains: query.search, mode: 'insensitive' } },
+      { customer: { name: { contains: query.search, mode: 'insensitive' } } },
+      { jobCard: { number: { contains: query.search, mode: 'insensitive' } } },
+    ];
+  }
 
   const [items, total] = await Promise.all([
     getDb().invoice.findMany({
@@ -97,6 +108,11 @@ export async function cancelInvoice(id: string) {
   const invoice = await assertInvoice(id);
   if (invoice.status === 'PAID') {
     throw new BadRequestError('Fatura paga não pode ser cancelada');
+  }
+  if (invoice.amountPaid.gt(0)) {
+    throw new BadRequestError(
+      'Remova os pagamentos registrados antes de cancelar a fatura',
+    );
   }
   await getDb().invoice.update({
     where: { id },
@@ -188,7 +204,16 @@ export async function addInvoicePayment(
   dto: CreatePaymentDto,
   userId: string,
 ) {
-  const invoice = await getDb().invoice.findFirst({ where: { id: invoiceId } });
+  // Serializa pagamentos concorrentes na mesma fatura.
+  await getDb().$queryRaw`
+    SELECT id FROM invoices
+    WHERE id = ${invoiceId}::uuid AND "deletedAt" IS NULL
+    FOR UPDATE
+  `;
+
+  const invoice = await getDb().invoice.findFirst({
+    where: { id: invoiceId, deletedAt: null },
+  });
   if (!invoice) throw new NotFoundError('Fatura não encontrada');
   if (invoice.status === 'CANCELLED') {
     throw new BadRequestError('Fatura cancelada');
@@ -223,7 +248,15 @@ export async function addInvoicePayment(
 }
 
 export async function removeInvoicePayment(invoiceId: string, paymentId: string) {
-  const invoice = await getDb().invoice.findFirst({ where: { id: invoiceId } });
+  await getDb().$queryRaw`
+    SELECT id FROM invoices
+    WHERE id = ${invoiceId}::uuid AND "deletedAt" IS NULL
+    FOR UPDATE
+  `;
+
+  const invoice = await getDb().invoice.findFirst({
+    where: { id: invoiceId, deletedAt: null },
+  });
   if (!invoice) throw new NotFoundError('Fatura não encontrada');
 
   const payment = await getDb().payment.findFirst({
@@ -338,6 +371,7 @@ function escapeHtml(value: string): string {
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
+    "'": '&#39;',
   };
-  return value.replace(/[&<>"]/g, (char) => map[char] ?? char);
+  return value.replace(/[&<>"']/g, (char) => map[char] ?? char);
 }

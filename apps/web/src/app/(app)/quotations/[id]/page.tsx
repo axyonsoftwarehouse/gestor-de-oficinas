@@ -1,12 +1,16 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Copy, Link2, MessageCircle } from 'lucide-react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api';
 import { useServices } from '@/lib/queries';
 import type { Invoice, Quotation } from '@/lib/types';
 import { formatMoney } from '@/lib/format';
+import { useConfirm } from '@/components/confirm';
 import {
   Button,
   Card,
@@ -15,6 +19,7 @@ import {
   Field,
   Input,
   PageHeader,
+  QueryError,
   Select,
   Spinner,
   Td,
@@ -28,7 +33,9 @@ export default function QuotationDetailPage(): JSX.Element {
   const id = params.id;
   const router = useRouter();
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const [error, setError] = useState('');
+  const [publicLink, setPublicLink] = useState<string | null>(null);
   const [line, setLine] = useState({
     type: 'LABOR',
     serviceId: '',
@@ -61,14 +68,34 @@ export default function QuotationDetailPage(): JSX.Element {
 
   const action = useMutation({
     mutationFn: (path: string) => apiFetch(path, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['quotation', id] }),
+    onSuccess: () => {
+      setError('');
+      invalidate();
+      toast.success('Orçamento atualizado');
+    },
     onError: (err) => setError(err instanceof Error ? err.message : 'Erro'),
+  });
+
+  const generateLink = useMutation({
+    mutationFn: () =>
+      apiFetch<{ publicUrl: string; expiresAt: string }>(`/quotations/${id}/public-link`, {
+        method: 'POST',
+      }),
+    onSuccess: (res) => {
+      setError('');
+      setPublicLink(res.publicUrl);
+      invalidate();
+      toast.success('Link público gerado');
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : 'Erro ao gerar link'),
   });
 
   const convert = useMutation({
     mutationFn: () => apiFetch<Invoice>(`/quotations/${id}/convert-to-invoice`, { method: 'POST' }),
     onSuccess: (invoice) => {
-      qc.invalidateQueries({ queryKey: ['quotations'] });
+      invalidate();
+      void qc.invalidateQueries({ queryKey: ['invoices'] });
+      toast.success(`Fatura ${invoice.number} gerada`);
       router.push(`/invoices/${invoice.id}`);
     },
     onError: (err) => setError(err instanceof Error ? err.message : 'Erro'),
@@ -107,6 +134,9 @@ export default function QuotationDetailPage(): JSX.Element {
   });
 
   if (quotation.isLoading) return <Spinner />;
+  if (quotation.isError && !quotation.data) {
+    return <QueryError error={quotation.error} onRetry={() => void quotation.refetch()} />;
+  }
   if (!quotation.data) return <EmptyState message="Orçamento não encontrado." />;
 
   const data = quotation.data;
@@ -115,6 +145,12 @@ export default function QuotationDetailPage(): JSX.Element {
 
   return (
     <div>
+      <Link
+        href="/quotations"
+        className="mb-3 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink"
+      >
+        <ArrowLeft size={15} /> Orçamentos
+      </Link>
       <PageHeader
         title={`Orçamento ${data.number}`}
         subtitle={data.customer?.name ?? ''}
@@ -127,7 +163,8 @@ export default function QuotationDetailPage(): JSX.Element {
           {!data.lines || data.lines.length === 0 ? (
             <EmptyState message="Sem itens." />
           ) : (
-            <table className="w-full">
+            <div className="overflow-x-auto">
+              <table className="w-full">
               <thead>
                 <tr className="border-b border-surface-line">
                   <Th>Tipo</Th>
@@ -146,7 +183,21 @@ export default function QuotationDetailPage(): JSX.Element {
                     <Td className="text-right">{formatMoney(item.total)}</Td>
                     {editable ? (
                       <Td className="text-right">
-                        <Button variant="ghost" onClick={() => removeLine.mutate(item.id)}>
+                        <Button
+                          variant="ghost"
+                          disabled={removeLine.isPending}
+                          onClick={async () => {
+                            if (
+                              await confirm({
+                                title: 'Remover item do orçamento?',
+                                confirmLabel: 'Remover',
+                                tone: 'danger',
+                              })
+                            ) {
+                              removeLine.mutate(item.id);
+                            }
+                          }}
+                        >
                           Remover
                         </Button>
                       </Td>
@@ -155,6 +206,7 @@ export default function QuotationDetailPage(): JSX.Element {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
           <div className="mt-3 text-right text-sm text-ink">
             Total: <strong>{formatMoney(data.total)}</strong>
@@ -226,17 +278,80 @@ export default function QuotationDetailPage(): JSX.Element {
           <h2 className="text-sm font-semibold text-ink">Ações</h2>
           <ErrorText>{error}</ErrorText>
           <div className="mt-3 flex flex-col gap-2">
+            {canApprove ? (
+              <Button
+                variant="secondary"
+                disabled={generateLink.isPending}
+                onClick={() => generateLink.mutate()}
+              >
+                <Link2 size={15} />
+                {generateLink.isPending ? 'Gerando link…' : 'Gerar link público'}
+              </Button>
+            ) : null}
+            {publicLink ? (
+              <div className="rounded-lg border border-surface-line bg-surface-soft p-3 text-xs">
+                <div className="text-ink-soft">Link válido por 7 dias</div>
+                <div className="mt-1 truncate font-mono text-brand">{publicLink}</div>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(publicLink);
+                        toast.success('Link copiado');
+                      } catch {
+                        toast.error('Não foi possível copiar o link');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 font-medium text-ink hover:underline"
+                  >
+                    <Copy size={13} /> Copiar link
+                  </button>
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      `Olá${data.customer?.name ? `, ${data.customer.name}` : ''}! Segue o orçamento ${data.number}: ${publicLink}`,
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
+                  >
+                    <MessageCircle size={13} /> Enviar no WhatsApp
+                  </a>
+                </div>
+              </div>
+            ) : null}
             {data.status === 'DRAFT' ? (
-              <Button variant="secondary" onClick={() => action.mutate(`/quotations/${id}/send`)}>
+              <Button
+                variant="secondary"
+                disabled={action.isPending}
+                onClick={() => action.mutate(`/quotations/${id}/send`)}
+              >
                 Marcar como enviado
               </Button>
             ) : null}
             {canApprove ? (
               <>
-                <Button onClick={() => action.mutate(`/quotations/${id}/approve`)}>
+                <Button
+                  disabled={action.isPending}
+                  onClick={() => action.mutate(`/quotations/${id}/approve`)}
+                >
                   Aprovar
                 </Button>
-                <Button variant="danger" onClick={() => action.mutate(`/quotations/${id}/reject`)}>
+                <Button
+                  variant="danger"
+                  disabled={action.isPending}
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        title: `Rejeitar o orçamento ${data.number}?`,
+                        confirmLabel: 'Rejeitar',
+                        tone: 'danger',
+                      })
+                    ) {
+                      action.mutate(`/quotations/${id}/reject`);
+                    }
+                  }}
+                >
                   Rejeitar
                 </Button>
               </>

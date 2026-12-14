@@ -158,7 +158,9 @@ export function DataTable<T>({
   emptyAction?: ReactNode;
 }): JSX.Element {
   if (query.isLoading) return <Spinner />;
-  if (query.isError) return <QueryError error={query.error} onRetry={() => void query.refetch()} />;
+  if (query.isError && !query.data) {
+    return <QueryError error={query.error} onRetry={() => void query.refetch()} />;
+  }
 
   const data = query.data;
   if (!data || data.items.length === 0) {
@@ -187,17 +189,36 @@ export function DataTable<T>({
                   {column.header}
                 </th>
               ))}
-              {rowActions ? <th className="w-10 border-b border-surface-line" /> : null}
+              {rowActions ? (
+                <th className="w-10 border-b border-surface-line">
+                  <span className="sr-only">Ações</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
             {data.items.map((row) => (
               <tr
                 key={rowKey(row)}
+                tabIndex={onRowClick ? 0 : undefined}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (event) => {
+                        if (
+                          event.target === event.currentTarget &&
+                          (event.key === 'Enter' || event.key === ' ')
+                        ) {
+                          event.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
                 className={cn(
                   'border-b border-surface-line/70 last:border-0',
-                  onRowClick && 'cursor-pointer transition hover:bg-surface-soft',
+                  onRowClick &&
+                    'cursor-pointer transition hover:bg-surface-soft focus-visible:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40',
                 )}
               >
                 {columns.map((column) => (

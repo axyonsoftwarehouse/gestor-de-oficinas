@@ -5,8 +5,20 @@ import type { CreateAppointmentDto } from '../dtos/create-appointment.dto';
 import type { QueryAppointmentDto } from '../dtos/query-appointment.dto';
 import type { UpdateAppointmentDto } from '../dtos/update-appointment.dto';
 import type { UpdateAppointmentStatusDto } from '../dtos/update-appointment-status.dto';
+import {
+  assertBranchRef,
+  assertCustomerRef,
+  assertTenantUserRef,
+  assertVehicleRef,
+} from './references.service';
 
-export function createAppointment(dto: CreateAppointmentDto) {
+export async function createAppointment(dto: CreateAppointmentDto) {
+  await Promise.all([
+    assertBranchRef(dto.branchId),
+    assertCustomerRef(dto.customerId),
+    assertVehicleRef(dto.vehicleId),
+    assertTenantUserRef(dto.assignedToId),
+  ]);
   return getDb().appointment.create({
     data: {
       tenantId: requireTenantId(),
@@ -31,6 +43,13 @@ export async function listAppointments(query: QueryAppointmentDto) {
   if (query.customerId) where.customerId = query.customerId;
   if (query.vehicleId) where.vehicleId = query.vehicleId;
   if (query.status) where.status = query.status;
+  if (query.search) {
+    where.OR = [
+      { customer: { name: { contains: query.search, mode: 'insensitive' } } },
+      { vehicle: { plate: { contains: query.search, mode: 'insensitive' } } },
+      { notes: { contains: query.search, mode: 'insensitive' } },
+    ];
+  }
   if (query.from || query.to) {
     where.scheduledStart = {
       ...(query.from ? { gte: new Date(query.from) } : {}),
@@ -70,6 +89,12 @@ export async function findAppointment(id: string) {
 
 export async function updateAppointment(id: string, dto: UpdateAppointmentDto) {
   await findAppointment(id);
+  await Promise.all([
+    assertBranchRef(dto.branchId),
+    assertCustomerRef(dto.customerId),
+    assertVehicleRef(dto.vehicleId),
+    assertTenantUserRef(dto.assignedToId),
+  ]);
   return getDb().appointment.update({
     where: { id },
     data: {

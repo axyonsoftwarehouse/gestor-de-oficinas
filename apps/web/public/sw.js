@@ -11,7 +11,7 @@
  *
  * Ao mudar qualquer estratégia, suba a VERSION para limpar caches antigos.
  */
-const VERSION = 'gestor-v1';
+const VERSION = 'gestor-v2';
 const STATIC_CACHE = `${VERSION}-static`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const OFFLINE_URL = '/offline';
@@ -40,6 +40,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CLEAR_CACHES') {
+    event.waitUntil(caches.delete(RUNTIME_CACHE));
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -47,9 +53,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname === '/sw.js') return;
+  // Nunca intercepta /api (inclui documentos HTML e PDFs abertos em nova aba).
+  if (url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirstNavigation(request));
+    event.respondWith(networkFirstNavigation(request, url.pathname));
     return;
   }
 
@@ -67,16 +75,32 @@ async function cacheFirst(request) {
   const cached = await cache.match(request);
   if (cached) return cached;
 
-  const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
-  return response;
-}
-
-async function networkFirstNavigation(request) {
-  const cache = await caches.open(RUNTIME_CACHE);
   try {
     const response = await fetch(request);
     if (response.ok) await cache.put(request, response.clone());
+    return response;
+  } catch {
+    return new Response('', { status: 503 });
+  }
+}
+
+function isCacheableNavigation(response, pathname) {
+  if (!response.ok || response.redirected) return false;
+  if (pathname.startsWith('/o/') || pathname.startsWith('/api/')) return false;
+  const cacheControl = (response.headers.get('cache-control') || '').toLowerCase();
+  if (cacheControl.includes('no-store') || cacheControl.includes('private')) {
+    return false;
+  }
+  return true;
+}
+
+async function networkFirstNavigation(request, pathname) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  try {
+    const response = await fetch(request);
+    if (isCacheableNavigation(response, pathname)) {
+      await cache.put(request, response.clone());
+    }
     return response;
   } catch {
     const cached = await cache.match(request);

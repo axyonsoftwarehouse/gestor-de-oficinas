@@ -10,6 +10,7 @@ import type { JobCard, JobStatus, Paginated } from '@/lib/types';
 import { Badge, QueryError, Spinner } from '@/components/ui';
 
 const SECTIONS: { title: string; statuses: JobStatus[] }[] = [
+  { title: 'Rascunhos e agendadas', statuses: ['DRAFT', 'SCHEDULED'] },
   { title: 'Aguardando aprovação', statuses: ['WAITING_APPROVAL'] },
   {
     title: 'Na oficina',
@@ -29,7 +30,8 @@ function today(): string {
 export default function HojePage(): JSX.Element {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['m', 'job-cards'],
-    queryFn: () => apiFetch<Paginated<JobCard>>('/job-cards?pageSize=50'),
+    queryFn: () =>
+      apiFetch<Paginated<JobCard>>('/job-cards?activeOnly=true&pageSize=100'),
   });
 
   const jobs = data?.items ?? [];

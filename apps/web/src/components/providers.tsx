@@ -3,7 +3,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './auth-provider';
 import { ConfirmProvider } from './confirm';
@@ -18,12 +18,42 @@ const noopStorage = {
   removeItem: () => undefined,
 };
 
+function ThemedToaster(): JSX.Element {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  useEffect(() => {
+    const sync = () =>
+      setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <Toaster
+      theme={theme}
+      position="top-right"
+      richColors
+      closeButton
+      toastOptions={{ className: 'font-sans' }}
+    />
+  );
+}
+
 export function Providers({ children }: { children: ReactNode }): JSX.Element {
   const [client] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { retry: false, refetchOnWindowFocus: false },
+          queries: {
+            retry: false,
+            refetchOnWindowFocus: false,
+            gcTime: CACHE_MAX_AGE,
+          },
         },
       }),
   );
@@ -53,12 +83,7 @@ export function Providers({ children }: { children: ReactNode }): JSX.Element {
         <ConfirmProvider>{children}</ConfirmProvider>
       </AuthProvider>
       <ServiceWorkerRegistrar />
-      <Toaster
-        position="bottom-right"
-        richColors
-        closeButton
-        toastOptions={{ className: 'font-sans' }}
-      />
+      <ThemedToaster />
     </PersistQueryClientProvider>
   );
 }

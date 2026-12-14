@@ -2,16 +2,21 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Wrench } from 'lucide-react';
+import { Eye, EyeOff, Wrench } from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button, Card, ErrorText, Field, Input } from '@/components/ui';
 
+const SHOW_DEMO_HINT =
+  process.env.NODE_ENV !== 'production' ||
+  process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+
 export default function LoginPage(): JSX.Element {
   const { login } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState('owner@oficina.local');
-  const [password, setPassword] = useState('password');
+  const [email, setEmail] = useState(SHOW_DEMO_HINT ? 'owner@oficina.local' : '');
+  const [password, setPassword] = useState(SHOW_DEMO_HINT ? 'password' : '');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -40,8 +45,8 @@ export default function LoginPage(): JSX.Element {
             <Wrench size={20} />
           </span>
           <div className="text-center">
-            <div className="text-lg font-semibold text-ink">Gestor de Oficinas</div>
-            <div className="text-sm text-ink-muted">Acesse o painel administrativo</div>
+            <h1 className="text-lg font-semibold text-ink">Gestor de Oficinas</h1>
+            <p className="text-sm text-ink-muted">Acesse o painel administrativo</p>
           </div>
         </div>
 
@@ -50,18 +55,31 @@ export default function LoginPage(): JSX.Element {
             <Field label="E-mail">
               <Input
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </Field>
             <Field label="Senha">
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
+              <div className="relative">
+                <Input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="pr-10"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-soft hover:text-ink"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </Field>
             <ErrorText>{error}</ErrorText>
             <Button type="submit" disabled={loading} className="w-full">
@@ -70,9 +88,11 @@ export default function LoginPage(): JSX.Element {
           </form>
         </Card>
 
-        <p className="mt-4 text-center text-xs text-ink-soft">
-          Demo: owner@oficina.local / password
-        </p>
+        {SHOW_DEMO_HINT ? (
+          <p className="mt-4 text-center text-xs text-ink-soft">
+            Demo: owner@oficina.local / password
+          </p>
+        ) : null}
       </div>
     </div>
   );

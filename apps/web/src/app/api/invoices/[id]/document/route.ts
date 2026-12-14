@@ -15,7 +15,12 @@ export function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
     const { id } = await ctx.params;
     const html = await renderInvoiceDocument(assertUuid(id));
     return new Response(html, {
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'private, no-store',
+        'Content-Security-Policy':
+          "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+      },
     });
   });
 }

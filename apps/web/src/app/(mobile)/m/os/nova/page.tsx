@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { apiFetch, buildQuery } from '@/lib/api';
+import { maskPhone, maskPlate } from '@/lib/br';
 import { formatMoney } from '@/lib/format';
 import { useBranches, useServices } from '@/lib/queries';
 import { useDebounced } from '@/lib/use-debounced';
@@ -21,6 +22,7 @@ export default function NovaOsPage(): JSX.Element {
   const [plate, setPlate] = useState('');
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const [creatingVehicle, setCreatingVehicle] = useState(false);
+  const [createdCustomerId, setCreatedCustomerId] = useState<string | null>(null);
   const [customerForm, setCustomerForm] = useState({ name: '', phone: '' });
   const [newPlate, setNewPlate] = useState('');
   const [year, setYear] = useState('');
@@ -83,25 +85,31 @@ export default function NovaOsPage(): JSX.Element {
         if (!customerForm.name.trim()) throw new Error('Informe o nome do cliente.');
         if (!plateValue) throw new Error('Informe a placa do veículo.');
 
-        const createdCustomer = await apiFetch<Customer>('/customers', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: customerForm.name.trim(),
-            phone: customerForm.phone.trim() || undefined,
-          }),
-        });
+        let resolvedCustomerId = createdCustomerId;
+        if (!resolvedCustomerId) {
+          const createdCustomer = await apiFetch<Customer>('/customers', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: customerForm.name.trim(),
+              phone: customerForm.phone.trim() || undefined,
+            }),
+          });
+          resolvedCustomerId = createdCustomer.id;
+          setCreatedCustomerId(createdCustomer.id);
+        }
         const createdVehicle = await apiFetch<Vehicle>('/vehicles', {
           method: 'POST',
           body: JSON.stringify({
-            customerId: createdCustomer.id,
+            customerId: resolvedCustomerId,
             plate: plateValue,
             year: year ? Number(year) : undefined,
             brandId: brandId || undefined,
             modelId: modelId || undefined,
           }),
         });
-        customerId = createdCustomer.id;
+        customerId = resolvedCustomerId;
         vehicleId = createdVehicle.id;
+        setVehicle(createdVehicle);
       }
 
       if (!customerId || !vehicleId) throw new Error('Selecione o veículo.');
@@ -133,7 +141,10 @@ export default function NovaOsPage(): JSX.Element {
       return job;
     },
     onSuccess: (job) => {
-      qc.invalidateQueries({ queryKey: ['m', 'job-cards'] });
+      void qc.invalidateQueries({ queryKey: ['m', 'job-cards'] });
+      void qc.invalidateQueries({ queryKey: ['job-cards'] });
+      void qc.invalidateQueries({ queryKey: ['customers'] });
+      void qc.invalidateQueries({ queryKey: ['vehicles'] });
       toast.success(`OS ${job.number} aberta`);
       router.push(`/m/os/${job.id}`);
     },
@@ -248,7 +259,10 @@ export default function NovaOsPage(): JSX.Element {
                     value={customerForm.phone}
                     inputMode="tel"
                     onChange={(event) =>
-                      setCustomerForm((previous) => ({ ...previous, phone: event.target.value }))
+                      setCustomerForm((previous) => ({
+                        ...previous,
+                        phone: maskPhone(event.target.value),
+                      }))
                     }
                     placeholder="(11) 99999-9999"
                   />
@@ -257,7 +271,7 @@ export default function NovaOsPage(): JSX.Element {
                   <Field label="Placa">
                     <Input
                       value={newPlate}
-                      onChange={(event) => setNewPlate(event.target.value.toUpperCase())}
+                      onChange={(event) => setNewPlate(maskPlate(event.target.value))}
                       autoCapitalize="characters"
                       maxLength={8}
                       className="font-mono uppercase"
