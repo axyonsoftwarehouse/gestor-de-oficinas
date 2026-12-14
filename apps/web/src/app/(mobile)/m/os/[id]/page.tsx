@@ -1,7 +1,14 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CircleDollarSign, Copy, MessageCircle, Phone } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CircleDollarSign,
+  Copy,
+  MessageCircle,
+  Phone,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -19,10 +26,7 @@ interface Action {
 }
 
 const ACTIONS: Partial<Record<JobStatus, Action[]>> = {
-  DRAFT: [
-    { label: 'Receber veículo', status: 'CHECKED_IN' },
-    { label: 'Iniciar serviço', status: 'IN_PROGRESS' },
-  ],
+  DRAFT: [{ label: 'Receber veículo', status: 'CHECKED_IN' }],
   SCHEDULED: [{ label: 'Receber veículo', status: 'CHECKED_IN' }],
   CHECKED_IN: [
     { label: 'Iniciar serviço', status: 'IN_PROGRESS' },
@@ -39,12 +43,23 @@ const ACTIONS: Partial<Record<JobStatus, Action[]>> = {
   COMPLETED: [{ label: 'Entregar veículo', status: 'DELIVERED' }],
 };
 
+function buildWhatsAppUrl(
+  phone: string | null | undefined,
+  text: string,
+): string {
+  const raw = phone?.replace(/\D/g, '') ?? '';
+  const digits =
+    raw.length === 10 || raw.length === 11 ? `55${raw}` : raw;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
 export default function OsPage(): JSX.Element {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const router = useRouter();
   const qc = useQueryClient();
   const [publicLink, setPublicLink] = useState<string | null>(null);
+  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
 
   const { data: job, isLoading, error, refetch } = useQuery({
     queryKey: ['m', 'job', id],
@@ -108,11 +123,12 @@ export default function OsPage(): JSX.Element {
     },
     onSuccess: (link) => {
       setPublicLink(link.publicUrl);
-      const digits = job?.customer?.phone?.replace(/\D/g, '') ?? '';
       const greeting = job?.customer?.name ? `Olá, ${job.customer.name}!` : 'Olá!';
       const plate = job?.vehicle?.plate ? ` (${job.vehicle.plate})` : '';
       const text = `${greeting} Segue o orçamento da OS ${job?.number}${plate}: ${link.publicUrl}`;
-      window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank');
+      const url = buildWhatsAppUrl(job?.customer?.phone, text);
+      setWhatsappUrl(url);
+      window.open(url, '_blank', 'noopener,noreferrer');
     },
     onError: (err) =>
       toast.error(err instanceof Error ? err.message : 'Não foi possível gerar o link'),
@@ -140,11 +156,17 @@ export default function OsPage(): JSX.Element {
   return (
     <div className="space-y-5">
       <header className="space-y-3">
+        <Link
+          href="/m/hoje"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink"
+        >
+          <ArrowLeft size={16} /> Voltar para Hoje
+        </Link>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="font-mono text-2xl font-semibold uppercase tracking-wide text-ink">
+            <h1 className="font-mono text-2xl font-semibold uppercase tracking-wide text-ink">
               {job.vehicle?.plate ?? job.number}
-            </div>
+            </h1>
             <div className="mt-1 text-sm text-ink-muted">
               {job.vehicle?.brand?.name} {job.vehicle?.model?.name} {job.vehicle?.year ?? ''}
             </div>
@@ -253,13 +275,25 @@ export default function OsPage(): JSX.Element {
                 Link do orçamento · válido por 7 dias
               </div>
               <div className="mt-1 truncate font-mono text-xs text-brand">{publicLink}</div>
-              <button
-                type="button"
-                onClick={() => void copyLink()}
-                className="mt-2 flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink"
-              >
-                <Copy size={14} /> Copiar link
-              </button>
+              <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                {whatsappUrl ? (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
+                  >
+                    <MessageCircle size={14} /> Abrir no WhatsApp
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void copyLink()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink"
+                >
+                  <Copy size={14} /> Copiar link
+                </button>
+              </div>
             </div>
           ) : null}
         </div>

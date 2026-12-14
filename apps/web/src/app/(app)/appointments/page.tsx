@@ -20,6 +20,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  SearchInput,
   Select,
   StatusBadge,
 } from '@/components/ui';
@@ -65,6 +66,7 @@ export default function AppointmentsPage(): JSX.Element {
   const { session } = useAuth();
   const granted = session?.permissions ?? [];
   const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState<AppointmentForm>({
@@ -82,6 +84,7 @@ export default function AppointmentsPage(): JSX.Element {
 
   const { query, page, setPage } = usePagedQuery<Appointment>('appointments', '/appointments', {
     status,
+    search,
   });
 
   const create = useMutation({
@@ -217,19 +220,26 @@ export default function AppointmentsPage(): JSX.Element {
       />
 
       <Card className="p-4">
-        <div className="mb-3 w-full sm:max-w-xs">
-          <Select
-            aria-label="Filtrar por status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">Todos os status</option>
-            {enumOptions(APPOINTMENT_STATUS).map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+          <SearchInput
+            placeholder="Buscar por cliente, placa ou observação…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="w-full sm:max-w-xs">
+            <Select
+              aria-label="Filtrar por status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Todos os status</option>
+              {enumOptions(APPOINTMENT_STATUS).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
 
         <DataTable

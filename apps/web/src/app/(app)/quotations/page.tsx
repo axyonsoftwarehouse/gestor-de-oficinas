@@ -21,6 +21,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  SearchInput,
   Select,
   StatusBadge,
 } from '@/components/ui';
@@ -64,6 +65,7 @@ export default function QuotationsPage(): JSX.Element {
   const branches = useBranches();
   const customers = useCustomers();
   const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState<QuotationForm>({
@@ -77,6 +79,7 @@ export default function QuotationsPage(): JSX.Element {
 
   const { query, page, setPage } = usePagedQuery<Quotation>('quotations', '/quotations', {
     status,
+    search,
   });
 
   const jobCards = useQuery({
@@ -157,19 +160,26 @@ export default function QuotationsPage(): JSX.Element {
       />
 
       <Card className="p-4">
-        <div className="mb-3 w-full sm:max-w-xs">
-          <Select
-            aria-label="Filtrar por status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">Todos os status</option>
-            {enumOptions(QUOTATION_STATUS).map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+          <SearchInput
+            placeholder="Buscar por número, OS ou cliente…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="w-full sm:max-w-xs">
+            <Select
+              aria-label="Filtrar por status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Todos os status</option>
+              {enumOptions(QUOTATION_STATUS).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
 
         <DataTable

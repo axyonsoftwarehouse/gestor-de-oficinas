@@ -18,6 +18,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  SearchInput,
   Select,
   StatusBadge,
 } from '@/components/ui';
@@ -39,6 +40,7 @@ export default function JobCardsPage(): JSX.Element {
   const qc = useQueryClient();
   const router = useRouter();
   const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({
@@ -53,7 +55,10 @@ export default function JobCardsPage(): JSX.Element {
   const customers = useCustomers();
   const vehicles = useVehicles(form.customerId || undefined);
 
-  const { query, page, setPage } = usePagedQuery<JobCard>('job-cards', '/job-cards', { status });
+  const { query, page, setPage } = usePagedQuery<JobCard>('job-cards', '/job-cards', {
+    status,
+    search,
+  });
 
   const create = useMutation({
     mutationFn: () =>
@@ -110,19 +115,26 @@ export default function JobCardsPage(): JSX.Element {
       />
 
       <Card className="p-4">
-        <div className="mb-3 max-w-xs">
-          <Select
-            aria-label="Filtrar por status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="">Todos os status</option>
-            {enumOptions(JOB_STATUS).map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+          <SearchInput
+            placeholder="Buscar por número, placa ou cliente…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="w-full sm:max-w-xs">
+            <Select
+              aria-label="Filtrar por status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Todos os status</option>
+              {enumOptions(JOB_STATUS).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
 
         <DataTable

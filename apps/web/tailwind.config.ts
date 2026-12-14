@@ -39,6 +39,7 @@ const config: Config = {
         state: {
           success: rgb('--state-success'),
           warning: rgb('--state-warning'),
+          'warning-ink': rgb('--state-warning-ink'),
           danger: rgb('--state-danger'),
           info: rgb('--state-info'),
         },

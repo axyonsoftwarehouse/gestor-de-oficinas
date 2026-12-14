@@ -50,13 +50,17 @@ export function ConfirmProvider({ children }: { children: ReactNode }): JSX.Elem
         size="sm"
         footer={
           <>
-            <Button variant="secondary" onClick={() => settle(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => settle(false)}
+              autoFocus={options?.tone === 'danger'}
+            >
               Voltar
             </Button>
             <Button
               variant={options?.tone === 'danger' ? 'danger' : 'primary'}
               onClick={() => settle(true)}
-              autoFocus
+              autoFocus={options?.tone !== 'danger'}
             >
               {options?.confirmLabel ?? 'Confirmar'}
             </Button>

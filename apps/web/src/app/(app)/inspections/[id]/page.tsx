@@ -1,24 +1,28 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api';
 import type { Inspection, InspectionAnswer, InspectionResult } from '@/lib/types';
 import { formatDateTime } from '@/lib/format';
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
   ErrorText,
   Input,
   PageHeader,
+  QueryError,
   Select,
   Spinner,
   StatusBadge,
+  Textarea,
 } from '@/components/ui';
-import { INSPECTION_STATUS } from '@/lib/labels';
+import { APPROVAL_STATUS, INSPECTION_STATUS } from '@/lib/labels';
 
 const RESULTS: { value: InspectionResult; label: string; active: string }[] = [
   { value: 'OK', label: 'OK', active: 'bg-state-success text-white' },
@@ -30,9 +34,11 @@ const RESULTS: { value: InspectionResult; label: string; active: string }[] = [
 function AnswerRow({
   inspectionId,
   answer,
+  readOnly,
 }: {
   inspectionId: string;
   answer: InspectionAnswer;
+  readOnly: boolean;
 }): JSX.Element {
   const [result, setResult] = useState<InspectionResult>(answer.result);
   const [value, setValue] = useState(answer.value ?? '');
@@ -45,9 +51,12 @@ function AnswerRow({
         method: 'PUT',
         body: JSON.stringify(body),
       }),
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : 'Não foi possível salvar a resposta'),
   });
 
   const hasOptions = answer.question.options.length > 0;
+  const qType = answer.question.type;
 
   return (
     <div className="rounded-md border border-surface-line p-3">
@@ -60,11 +69,14 @@ function AnswerRow({
           {RESULTS.map((option) => (
             <button
               key={option.value}
+              type="button"
+              disabled={readOnly}
+              aria-pressed={result === option.value}
               onClick={() => {
                 setResult(option.value);
                 save.mutate({ result: option.value });
               }}
-              className={`rounded-full px-2 py-0.5 text-xs ${
+              className={`rounded-full px-2 py-0.5 text-xs disabled:opacity-60 ${
                 result === option.value ? option.active : 'bg-surface-page text-ink-muted hover:text-ink'
               }`}
             >
@@ -77,6 +89,7 @@ function AnswerRow({
       <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
         {hasOptions ? (
           <Select
+            disabled={readOnly}
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
@@ -90,54 +103,75 @@ function AnswerRow({
               </option>
             ))}
           </Select>
-        ) : (
-          <Input
+        ) : qType === 'BOOLEAN' ? (
+          <Select
+            disabled={readOnly}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              save.mutate({ value: e.target.value });
+            }}
+          >
+            <option value="">Selecionar…</option>
+            <option value="true">Sim</option>
+            <option value="false">Não</option>
+          </Select>
+        ) : qType === 'TEXTAREA' ? (
+          <Textarea
+            disabled={readOnly}
+            rows={2}
             placeholder="Valor"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            onBlur={() => save.mutate({ value })}
+            onBlur={() => !readOnly && save.mutate({ value })}
+          />
+        ) : (
+          <Input
+            disabled={readOnly}
+            type={qType === 'DATE' ? 'date' : qType === 'NUMBER' ? 'number' : 'text'}
+            placeholder="Valor"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onBlur={() => !readOnly && save.mutate({ value })}
           />
         )}
         <Input
+          disabled={readOnly}
           placeholder="Comentário"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          onBlur={() => save.mutate({ comment })}
+          onBlur={() => !readOnly && save.mutate({ comment })}
         />
       </div>
 
       {result === 'REPAIR' ? (
         <div className="mt-2 flex items-center gap-2 text-xs">
           <span className="text-ink-muted">Aprovação do cliente:</span>
-          <Badge
-            tone={
-              approval === 'APPROVED'
-                ? 'green'
-                : approval === 'REJECTED'
-                  ? 'red'
-                  : 'amber'
-            }
-          >
-            {approval}
-          </Badge>
-          <button
-            className="underline"
-            onClick={() => {
-              setApproval('APPROVED');
-              save.mutate({ approvalStatus: 'APPROVED' });
-            }}
-          >
-            Aprovar
-          </button>
-          <button
-            className="underline"
-            onClick={() => {
-              setApproval('REJECTED');
-              save.mutate({ approvalStatus: 'REJECTED' });
-            }}
-          >
-            Rejeitar
-          </button>
+          <StatusBadge map={APPROVAL_STATUS} value={approval} />
+          {!readOnly ? (
+            <>
+              <button
+                type="button"
+                className="underline"
+                onClick={() => {
+                  setApproval('APPROVED');
+                  save.mutate({ approvalStatus: 'APPROVED' });
+                }}
+              >
+                Aprovar
+              </button>
+              <button
+                type="button"
+                className="underline"
+                onClick={() => {
+                  setApproval('REJECTED');
+                  save.mutate({ approvalStatus: 'REJECTED' });
+                }}
+              >
+                Rejeitar
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -158,14 +192,22 @@ export default function InspectionDetailPage(): JSX.Element {
 
   const complete = useMutation({
     mutationFn: () => apiFetch(`/inspections/${id}/complete`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['inspection', id] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['inspection', id] });
+      void qc.invalidateQueries({ queryKey: ['inspections'] });
+      toast.success('Inspeção concluída');
+    },
     onError: (err) => setError(err instanceof Error ? err.message : 'Erro'),
   });
 
   if (inspection.isLoading) return <Spinner />;
+  if (inspection.isError && !inspection.data) {
+    return <QueryError error={inspection.error} onRetry={() => void inspection.refetch()} />;
+  }
   if (!inspection.data) return <EmptyState message="Inspeção não encontrada." />;
 
   const data = inspection.data;
+  const readOnly = data.status === 'COMPLETED' || data.status === 'CANCELLED';
   const answers = data.answers ?? [];
 
   const sections = new Map<
@@ -188,6 +230,12 @@ export default function InspectionDetailPage(): JSX.Element {
 
   return (
     <div>
+      <Link
+        href="/inspections"
+        className="mb-3 inline-flex items-center gap-1.5 text-sm text-ink-muted hover:text-ink"
+      >
+        <ArrowLeft size={15} /> Inspeções
+      </Link>
       <PageHeader
         title={`Inspeção · ${data.vehicle?.plate ?? ''}`}
         subtitle={
@@ -225,7 +273,12 @@ export default function InspectionDetailPage(): JSX.Element {
             <h2 className="mb-3 text-sm font-semibold text-ink">{section.title}</h2>
             <div className="space-y-3">
               {section.items.map((answer) => (
-                <AnswerRow key={answer.id} inspectionId={id} answer={answer} />
+                <AnswerRow
+                  key={answer.id}
+                  inspectionId={id}
+                  answer={answer}
+                  readOnly={readOnly}
+                />
               ))}
             </div>
           </Card>

@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, ShieldCheck, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import type { PublicQuotation } from '@/server/services/public-quotations.service';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -20,6 +20,11 @@ const FINAL: Record<string, { label: string; tone: Tone; text: string }> = {
     tone: 'red',
     text: 'Você recusou este orçamento. Se mudou de ideia, fale com a oficina.',
   },
+  EXPIRED: {
+    label: 'Expirado',
+    tone: 'amber',
+    text: 'Este orçamento expirou. Fale com a oficina para solicitar um novo orçamento.',
+  },
   CONVERTED: {
     label: 'Faturado',
     tone: 'green',
@@ -35,6 +40,7 @@ export function PublicQuotationView({
   token: string;
 }): JSX.Element {
   const [status, setStatus] = useState(data.status);
+  const [confirming, setConfirming] = useState<Decision | null>(null);
   const [pending, setPending] = useState<Decision | null>(null);
   const [error, setError] = useState('');
 
@@ -56,6 +62,7 @@ export function PublicQuotationView({
       };
       if (!response.ok) throw new Error(body.message ?? 'Não foi possível registrar sua resposta.');
       setStatus((body.status as PublicQuotation['status']) ?? (decision === 'approve' ? 'APPROVED' : 'REJECTED'));
+      setConfirming(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível registrar sua resposta.');
     } finally {
@@ -148,31 +155,72 @@ export function PublicQuotationView({
         ) : null}
 
         {open ? (
-          <div className="mt-5 space-y-2">
-            <button
-              type="button"
-              disabled={pending !== null}
-              onClick={() => void decide('approve')}
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-state-success text-base font-semibold text-white shadow-sm transition active:scale-[0.99] disabled:opacity-50"
-            >
-              <CheckCircle2 size={20} />
-              {pending === 'approve' ? 'Registrando…' : 'Aprovar orçamento'}
-            </button>
-            <button
-              type="button"
-              disabled={pending !== null}
-              onClick={() => void decide('reject')}
-              className={cn(
-                'flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-surface-line bg-surface text-sm font-medium text-ink transition active:scale-[0.99] disabled:opacity-50',
-              )}
-            >
-              <XCircle size={18} className="text-ink-muted" />
-              {pending === 'reject' ? 'Registrando…' : 'Recusar'}
-            </button>
-          </div>
+          confirming ? (
+            <div className="mt-5 space-y-3 rounded-2xl border border-surface-line bg-surface p-4 shadow-card">
+              <p className="text-sm font-medium text-ink">
+                {confirming === 'approve'
+                  ? `Confirmar a aprovação do orçamento de ${formatMoney(data.total)}?`
+                  : 'Confirmar a recusa deste orçamento?'}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={pending !== null}
+                  onClick={() => setConfirming(null)}
+                  className="flex h-12 flex-1 items-center justify-center rounded-xl border border-surface-line bg-surface text-sm font-medium text-ink disabled:opacity-50"
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  disabled={pending !== null}
+                  onClick={() => void decide(confirming)}
+                  className={cn(
+                    'flex h-12 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white shadow-sm disabled:opacity-50',
+                    confirming === 'approve' ? 'bg-state-success' : 'bg-state-danger',
+                  )}
+                >
+                  {pending !== null
+                    ? 'Registrando…'
+                    : confirming === 'approve'
+                      ? 'Sim, aprovar'
+                      : 'Sim, recusar'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-2">
+              <button
+                type="button"
+                disabled={pending !== null}
+                onClick={() => setConfirming('approve')}
+                className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-state-success text-base font-semibold text-white shadow-sm transition active:scale-[0.99] disabled:opacity-50"
+              >
+                <CheckCircle2 size={20} />
+                Aprovar orçamento
+              </button>
+              <button
+                type="button"
+                disabled={pending !== null}
+                onClick={() => setConfirming('reject')}
+                className={cn(
+                  'flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-surface-line bg-surface text-sm font-medium text-ink transition active:scale-[0.99] disabled:opacity-50',
+                )}
+              >
+                <XCircle size={18} className="text-ink-muted" />
+                Recusar
+              </button>
+            </div>
+          )
         ) : final ? (
           <div className="mt-5 rounded-2xl border border-surface-line bg-surface p-5 text-center">
-            <CheckCircle2 size={30} className="mx-auto text-state-success" />
+            {status === 'REJECTED' ? (
+              <XCircle size={30} className="mx-auto text-state-danger" />
+            ) : status === 'EXPIRED' ? (
+              <Clock size={30} className="mx-auto text-state-warning-ink" />
+            ) : (
+              <CheckCircle2 size={30} className="mx-auto text-state-success" />
+            )}
             <p className="mt-2 text-base font-semibold text-ink">{final.text}</p>
           </div>
         ) : null}

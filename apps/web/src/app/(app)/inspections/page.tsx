@@ -127,8 +127,11 @@ export default function InspectionsPage(): JSX.Element {
         subtitle="Execução de checklists de entrada"
         actions={
           <>
-            <Link href="/inspection-templates">
-              <Button variant="secondary">Checklists</Button>
+            <Link
+              href="/inspection-templates"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-surface-line bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-surface-page"
+            >
+              Checklists
             </Link>
             {canCreate ? <Button onClick={openCreate}>Nova inspeção</Button> : null}
           </>
